@@ -35,6 +35,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* ---- map ---- */
 #mapv{position:fixed;inset:0}
 #view{position:absolute;inset:0;touch-action:none;overflow:hidden;background:#fff}
+#sat{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#attr{font-size:10px;color:var(--mut);margin-top:3px}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 #stage canvas{display:block}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -42,7 +44,8 @@ header{position:absolute;left:0;right:0;top:0;padding:calc(var(--st) + 6px) 8px 
 header .title{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #gpsdot{width:10px;height:10px;border-radius:50%;background:#aaa;flex:none}
 #gpsdot.ok{background:#2e7d32}#gpsdot.mid{background:#f9a825}#gpsdot.bad{background:#c62828}
-.fabs{position:absolute;right:10px;bottom:calc(var(--ph,120px) + 18px);display:flex;flex-direction:column;gap:10px}
+.fabs{position:absolute;right:10px;bottom:calc(var(--ph,120px) + 18px);display:flex;flex-direction:column;gap:8px}
+@media (max-height:700px){.fab{width:48px;height:48px;border-radius:14px}}
 .fab{width:54px;height:54px;border-radius:16px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--ink)}
 .fab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .fab.rec{background:#c62828;color:#fff;border-color:#c62828}
@@ -107,6 +110,7 @@ header .title{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:e
 <!-- ============ PANTALLA MAPA ============ -->
 <section id="mapv" class="hidden">
   <div id="view">
+    <canvas id="sat"></canvas>
     <div id="stage"><canvas id="cv"></canvas></div>
     <svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
@@ -123,11 +127,13 @@ header .title{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:e
     <button class="fab" id="btnMark" aria-label="Marcar punto aquí"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><path d="M12 7v6M9 10h6" stroke-linecap="round"/></svg></button>
     <button class="fab" id="btnTrack" aria-label="Grabar recorrido"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19c3-1 3-6 7-6s4 4 9-1"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="12" r="1.6" fill="currentColor"/></svg></button>
     <button class="fab" id="btnArea" aria-label="Medir área"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7l7-4 9 5-3 12-11-2z" fill="rgba(0,0,0,.08)"/><circle cx="4" cy="7" r="1.8" fill="currentColor"/><circle cx="11" cy="3" r="1.8" fill="currentColor"/><circle cx="20" cy="8" r="1.8" fill="currentColor"/><circle cx="17" cy="20" r="1.8" fill="currentColor"/><circle cx="6" cy="18" r="1.8" fill="currentColor"/></svg></button>
+    <button class="fab" id="btnDist" aria-label="Medir distancia"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="8" rx="1.5" transform="rotate(-30 12 12)"/><path d="M8.2 9.6l1 1.8M11 8l1.6 2.6M13.8 6.4l1 1.8"/></svg></button>
     <button class="fab" id="btnPoints" aria-label="Lista de puntos"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg></button>
   </div>
   <div id="panel">
     <div id="zone"><span id="sw"></span><span id="zoneTxt">Buscando GPS…</span></div>
     <div id="pos">—</div>
+    <div id="attr" class="hidden">Satélite: Esri World Imagery (Esri, Maxar, Earthstar Geographics)</div>
     <div id="tgt" class="hidden">
       <div class="arr" id="tgtArr"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l6 18-6-4-6 4z"/></svg></div>
       <div class="tx" id="tgtTxt"></div>
@@ -170,6 +176,8 @@ function polyStats(pts){const n=pts.length;let per=0,area=0;
     const xy=pts.map(p=>[(p[1]-lo0)*D2R*N*c,(p[0]-la0)*D2R*M]);
     for(let i=0;i<n;i++){const [x1,y1]=xy[i],[x2,y2]=xy[(i+1)%n];area+=x1*y2-x2*y1;} area=Math.abs(area)/2;}
   return {ha:area/1e4,per,n};}
+function lineLen(pts){let d=0;for(let i=1;i<pts.length;i++)d+=haversine({lat:pts[i-1][0],lon:pts[i-1][1]},{lat:pts[i][0],lon:pts[i][1]});return d;}
+function segDist(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((px-a[0])*dx+(py-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
 const fmtHa = ha => ha.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' ha';
 function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,yi]=P[i],[xj,yj]=P[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c;}return c;}
 
@@ -270,7 +278,7 @@ async function listMaps(){
   if(!maps.length){el.innerHTML='<div class="empty">Todavía no hay mapas guardados.</div>';return;}
   el.innerHTML=maps.map(m=>`<div class="mapitem" data-id="${m.id}">
      <div class="t" data-act="open"><div class="n">${esc(m.name)}<span class="geo ${m.geo?'':'no'}">${m.blank?'sin mapa':m.geo?'GPS':'sin georref.'}</span></div>
-     <div class="m">${new Date(m.added).toLocaleDateString('es-AR')} · ${(m.points||[]).length} puntos${(m.polys||[]).length?' · '+m.polys.length+' áreas':''}${(m.track||[]).length?' · con recorrido':''}</div></div>
+     <div class="m">${new Date(m.added).toLocaleDateString('es-AR')} · ${(m.points||[]).length} puntos${(m.polys||[]).length?' · '+m.polys.length+' áreas':''}${(m.lines||[]).length?' · '+m.lines.length+' distancias':''}${(m.track||[]).length?' · con recorrido':''}</div></div>
      <button class="iconbtn" data-act="more" aria-label="Opciones"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>`).join('');
 }
 $('#maplist').addEventListener('click',async e=>{
@@ -299,7 +307,7 @@ async function importPdf(blob,fname){
     // título de la leyenda (si existe) suele ser más descriptivo que el nombre de archivo
     try{const pdf=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;const pg=await pdf.getPage(1);const tc=await pg.getTextContent();
       const t=tc.items.map(i=>i.str.trim()).find(x=>/[A-Za-z]{3}/.test(x)&&x.length>8); if(t) name=t.replace(/_/g,' ').replace(/\s+-\s+/g,' – ');}catch(e){}
-    const rec={id,name,file:fname,added:Date.now(),geo:!!geo,points:[],track:[],polys:[]};
+    const rec={id,name,file:fname,added:Date.now(),geo:!!geo,points:[],track:[],polys:[],lines:[]};
     if(db){await dbPut('pdfs',{id,data:buf});await saveMap(rec);}else{memPdfs[id]=buf;memMaps[id]=rec;}
     try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
     await openMap(id);
@@ -315,7 +323,7 @@ async function openMap(id){
   $('#loading').classList.remove('hidden');
   try{
     cur = db ? await dbGet('maps',id) : memMaps[id];
-    cur.opened=Date.now(); cur.polys=cur.polys||[]; saveMap(cur);
+    cur.opened=Date.now(); cur.polys=cur.polys||[]; cur.lines=cur.lines||[]; saveMap(cur);
     let page=null, scale=1;
     if(cur.blank){renderBlank();}
     else{
@@ -327,9 +335,12 @@ async function openMap(id){
     const v1=page.getViewport({scale:1});
     scale=Math.min(3072/Math.max(v1.width,v1.height), 4);
     pdfVp=page.getViewport({scale}); cw=cv.width=Math.floor(pdfVp.width); ch=cv.height=Math.floor(pdfVp.height);
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,cw,ch);
+    ctx.clearRect(0,0,cw,ch);ctx.fillStyle='#fff';ctx.fillRect(0,0,cw,ch);
     await page.render({canvasContext:ctx,viewport:pdfVp}).promise;
     imgData=ctx.getImageData(0,0,cw,ch);
+    { const dsp=ctx.getImageData(0,0,cw,ch), d=dsp.data; // fondo blanco del PDF -> transparente
+      for(let i=0;i<d.length;i+=4){if(d[i]>235&&d[i+1]>235&&d[i+2]>235)d[i+3]=0;}
+      ctx.putImageData(dsp,0,0); }
     G = geo ? buildGeo(geo,page) : null;
     }
     // corrección de proporción: igualar píxeles por metro en E-O y N-S (forma real del lote)
@@ -348,6 +359,7 @@ async function openMap(id){
     $('#mapTitle').textContent=cur.name;
     const bn=$('#banner'); if(!G){bn.textContent='PDF sin georreferencia: podés ver el mapa, pero no se puede ubicar el GPS. Exportalo como GeoPDF.';bn.classList.remove('hidden');}else bn.classList.add('hidden');
     $('#home').classList.add('hidden'); $('#mapv').classList.remove('hidden');
+    satSetup();
     target=null; follow=false; rec=false; meas=null; $('#measbar').classList.add('hidden'); updBtns();
     fitView();
     if(cur.blank){const W=view.clientWidth;s=Math.max(s,W/(700/BLANK_MPP));centerOn(cur.center.lat,cur.center.lon);}
@@ -365,14 +377,15 @@ function renderBlank(){
   // esquinas: NO, NE, SE, SO  -> (u,v) con v=0 arriba
   G=buildGeo({G:[c.lat+dLat,c.lon-dLon, c.lat+dLat,c.lon+dLon, c.lat-dLat,c.lon+dLon, c.lat-dLat,c.lon-dLon],
               L:[0,0, 1,0, 1,1, 0,1], bbox:[0,0,W,W]},null);
-  ctx.fillStyle='#f3f1ea';ctx.fillRect(0,0,W,W);
+  ctx.clearRect(0,0,W,W);
   for(let m=0;m<=BLANK_M;m+=100){const q=m/BLANK_MPP+.5;const major=m%500===0;
-    ctx.strokeStyle=major?'#c9c3b3':'#e2ddd0';ctx.lineWidth=major?1.5:1;
+    ctx.strokeStyle=major?'rgba(40,40,20,.38)':'rgba(40,40,20,.16)';ctx.lineWidth=major?1.5:1;
     ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q,W);ctx.moveTo(0,q);ctx.lineTo(W,q);ctx.stroke();}
-  ctx.fillStyle='#9a927f';ctx.font='bold 14px system-ui,sans-serif';
-  for(let m=500;m<BLANK_M;m+=500){ctx.fillText((m-BLANK_M/2)+' m',m/BLANK_MPP+4,16);ctx.fillText((BLANK_M/2-m)+' m',4,m/BLANK_MPP-4);}
+  ctx.font='bold 14px system-ui,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.fillStyle='#5c5644';
+  const lbl=(t,x,y)=>{ctx.strokeText(t,x,y);ctx.fillText(t,x,y);};
+  for(let m=500;m<BLANK_M;m+=500){lbl((m-BLANK_M/2)+' m',m/BLANK_MPP+4,16);lbl((BLANK_M/2-m)+' m',4,m/BLANK_MPP-4);}
   const q=W/2;ctx.strokeStyle='#8d846f';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(q-12,q);ctx.lineTo(q+12,q);ctx.moveTo(q,q-12);ctx.lineTo(q,q+12);ctx.stroke();
-  ctx.fillText('N ↑',q-10,30);
+  ctx.fillStyle='#5c5644';ctx.fillText('N ↑',q-10,30);
   imgData=ctx.getImageData(0,0,W,W);
 }
 async function createBlank(){
@@ -382,7 +395,7 @@ async function createBlank(){
     $('#loading').classList.add('hidden');$('#loading').textContent='Cargando mapa…';
     const id=uid(), d=new Date();
     const rec={id,name:'Sin mapa · '+d.toLocaleDateString('es-AR')+' '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}),blank:true,
-      center:{lat:p.coords.latitude,lon:p.coords.longitude},added:Date.now(),geo:true,points:[],track:[],polys:[]};
+      center:{lat:p.coords.latitude,lon:p.coords.longitude},added:Date.now(),geo:true,points:[],track:[],polys:[],lines:[]};
     await saveMap(rec); openMap(id);
   },err=>{$('#loading').classList.add('hidden');$('#loading').textContent='Cargando mapa…';
     toast(err.code===1?'Permiso de ubicación denegado':'No se obtuvo señal GPS. Probá a cielo abierto.',3500);},
@@ -390,7 +403,7 @@ async function createBlank(){
 }
 function fitView(){const W=view.clientWidth,H=view.clientHeight;const top=60,bot=150;
   s=Math.min((W-20)/(cw*kx),(H-top-bot)/ch); tx=(W-cw*kx*s)/2; ty=top+(H-top-bot-ch*s)/2; apply();}
-function apply(){stage.style.transform=`translate(${tx}px,${ty}px) scale(${s*kx},${s})`;draw();}
+function apply(){stage.style.transform=`translate(${tx}px,${ty}px) scale(${s*kx},${s})`;draw();drawSatSoon();}
 $('#btnBack').onclick=()=>{stopGPS();cur&&saveMap(cur);$('#mapv').classList.add('hidden');$('#home').classList.remove('hidden');listMaps();};
 
 /* ---- leyenda: números con un recuadro de color a la izquierda ---- */
@@ -481,9 +494,15 @@ function draw(){
     h+=`<polygon points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="rgba(0,121,107,.16)" stroke="#00796b" stroke-width="2.5"/>`;
     const cx=P.reduce((s,p)=>s+p[0],0)/P.length,cy=P.reduce((s,p)=>s+p[1],0)/P.length;
     h+=`<text x="${cx}" y="${cy}" text-anchor="middle" font-size="13" font-weight="700" fill="#004d40" stroke="#fff" stroke-width="3.5" paint-order="stroke">${esc(a.name)} · ${fmtHa(a.ha)}</text>`;}
+  // distancias guardadas
+  for(const l of cur.lines||[]){const P=l.pts.map(p=>toScr(...geoToPx(p[0],p[1])));
+    h+=`<polyline points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" opacity=".8"/><polyline points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="none" stroke="#0277bd" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    P.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#0277bd" stroke="#fff" stroke-width="1.5"/>`);
+    const m=P[Math.floor((P.length-1)/2)],m2=P[Math.ceil((P.length-1)/2)];
+    h+=`<text x="${(m[0]+m2[0])/2}" y="${(m[1]+m2[1])/2-8}" text-anchor="middle" font-size="13" font-weight="700" fill="#01579b" stroke="#fff" stroke-width="3.5" paint-order="stroke">${esc(l.name)} · ${fmtDist(l.m)}</text>`;}
   // medición en curso
   if(meas&&meas.pts.length){const P=meas.pts.map(p=>toScr(...geoToPx(p[0],p[1])));const pts=P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-    h+= P.length>=3?`<polygon points="${pts}" fill="rgba(255,160,0,.25)" stroke="#ff6f00" stroke-width="3" stroke-dasharray="7 5"/>`:`<polyline points="${pts}" fill="none" stroke="#ff6f00" stroke-width="3" stroke-dasharray="7 5"/>`;
+    h+= P.length>=3&&meas.kind!=='line'?`<polygon points="${pts}" fill="rgba(255,160,0,.25)" stroke="#ff6f00" stroke-width="3" stroke-dasharray="7 5"/>`:`<polyline points="${pts}" fill="none" stroke="#ff6f00" stroke-width="3" stroke-dasharray="7 5"/>`;
     if(meas.auto&&me){const m2=toScr(...geoToPx(me.lat,me.lon)),l=P[P.length-1];h+=`<line x1="${l[0]}" y1="${l[1]}" x2="${m2[0]}" y2="${m2[1]}" stroke="#ff6f00" stroke-width="2" opacity=".6"/>`;}
     P.forEach((p,i)=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i===0?7:5.5}" fill="#fff" stroke="#ff6f00" stroke-width="3"/>`);}
   // línea a destino
@@ -558,6 +577,7 @@ function tap(x,y){
   if(meas){const [px,py]=fromScr(x,y);const g=pxToGeo(px,py);meas.pts.push([+g.lat.toFixed(7),+g.lon.toFixed(7)]);navigator.vibrate&&navigator.vibrate(15);measBar();return;}
   if(cur&&G){let best=null,bd=28;for(const p of cur.points){const [sx,sy]=toScr(...geoToPx(p.lat,p.lon));const d=Math.hypot(sx-x,sy-18-y);if(d<bd){bd=d;best=p;}}
     if(best){pointSheet(best);return;}
+    for(const l of cur.lines||[]){const P=l.pts.map(p=>toScr(...geoToPx(p[0],p[1])));for(let i=1;i<P.length;i++)if(segDist(x,y,P[i-1],P[i])<14){lineSheet(l);return;}}
     for(const a of (cur.polys||[]).slice().reverse()){const P=a.pts.map(p=>toScr(...geoToPx(p[0],p[1])));if(inPoly(x,y,P)){polySheet(a);return;}}}
   const now=Date.now(); if(now-lastTap<320){zoomAt(x,y,2);lastTap=0;} else lastTap=now;
 }
@@ -600,7 +620,11 @@ function pointsList(){
   const pts=cur.points.slice().sort((a,b)=>me?haversine(me,a)-haversine(me,b):a.t-b.t);
   sheet(`<h2>Waypoints (${pts.length})</h2><div class="plist">${pts.length?pts.map(p=>`<button class="menuitem" data-id="${p.id}"><div style="flex:1"><b>${esc(p.name)}</b>${p.zone?` · zona ${esc(p.zone)}`:''}<small>${esc(p.note||'sin observación')}</small></div><span style="color:var(--mut);font-size:14px">${me?fmtDist(haversine(me,p)):''}</span></button>`).join(''):'<div class="empty">Sin puntos. Usá el botón de marcar o mantené apretado el mapa.</div>'}</div>
     ${cur.polys.length?`<h2 style="margin-top:16px">Áreas (${cur.polys.length})</h2>`+cur.polys.map(a=>`<button class="menuitem" data-pid="${a.id}"><div style="flex:1"><b>${esc(a.name)}</b><small>${esc(a.note||'sin observación')}</small></div><span style="font-weight:600">${fmtHa(a.ha)}</span></button>`).join(''):''}
+    ${cur.lines.length?`<h2 style="margin-top:16px">Distancias (${cur.lines.length})</h2>`+cur.lines.map(l=>`<button class="menuitem" data-lid="${l.id}"><div style="flex:1"><b>${esc(l.name)}</b><small>${esc(l.note||'sin observación')}</small></div><span style="font-weight:600">${fmtDist(l.m)}</span></button>`).join(''):''}
     <div class="row"><button class="btn" id="s_exp">Exportar (KML, GeoJSON, CSV)</button></div>`, sh=>{
+    sh.querySelectorAll('[data-lid]').forEach(b=>b.onclick=()=>{const l=cur.lines.find(x=>x.id===b.dataset.lid);closeSheet();
+      const P=l.pts.map(p=>geoToPx(p[0],p[1]));const cx=P.reduce((s,p)=>s+p[0],0)/P.length,cy=P.reduce((s,p)=>s+p[1],0)/P.length;
+      follow=false;updBtns();tx=view.clientWidth/2-cx*s*kx;ty=(view.clientHeight-90)/2-cy*s;apply();lineSheet(l);});
     sh.querySelectorAll('[data-pid]').forEach(b=>b.onclick=()=>{const a=cur.polys.find(x=>x.id===b.dataset.pid);closeSheet();
       const P=a.pts.map(p=>geoToPx(p[0],p[1]));const cx=P.reduce((s,p)=>s+p[0],0)/P.length,cy=P.reduce((s,p)=>s+p[1],0)/P.length;
       follow=false;updBtns();tx=view.clientWidth/2-cx*s*kx;ty=(view.clientHeight-90)/2-cy*s;apply();polySheet(a);});
@@ -611,16 +635,26 @@ function pointsList(){
 
 /* =================== medir área =================== */
 function measBar(){const b=$('#measbar');if(!meas){b.classList.add('hidden');draw();return;}
-  const st=polyStats(meas.pts);
-  b.innerHTML=`<div class="mt"><b>${fmtHa(st.ha)}</b> · perímetro ${fmtDist(st.per)} · ${st.n} vértices</div>
-   <div class="mb"><button data-m="gps">+ Mi posición</button><button data-m="auto" class="${meas.auto?'on':''}">${meas.auto?'Caminando…':'Caminar contorno'}</button><button data-m="undo">Deshacer</button><button data-m="cancel">Cancelar</button><button data-m="save" class="pri">Guardar</button></div>`;
+  const isL=meas.kind==='line', st=polyStats(meas.pts), P=meas.pts, n=P.length;
+  const last=n>1?haversine({lat:P[n-2][0],lon:P[n-2][1]},{lat:P[n-1][0],lon:P[n-1][1]}):0;
+  b.innerHTML=(isL?`<div class="mt"><b>${fmtDist(lineLen(P))}</b>${n>2?` · último tramo ${fmtDist(last)}`:''} · ${n} puntos</div>`
+     :`<div class="mt"><b>${fmtHa(st.ha)}</b> · perímetro ${fmtDist(st.per)} · ${st.n} vértices</div>`)+`
+   <div class="mb"><button data-m="gps">+ Mi posición</button><button data-m="auto" class="${meas.auto?'on':''}">${meas.auto?'Caminando…':isL?'Caminar recorrido':'Caminar contorno'}</button><button data-m="undo">Deshacer</button><button data-m="cancel">Cancelar</button><button data-m="save" class="pri">Guardar</button></div>`;
   b.classList.remove('hidden');draw();}
 $('#measbar').addEventListener('click',e=>{const a=e.target.closest('[data-m]')?.dataset.m;if(!a||!meas)return;
   if(a==='gps'){if(!me){toast('Esperando GPS…');return;}meas.pts.push([+me.lat.toFixed(7),+me.lon.toFixed(7)]);measBar();}
   if(a==='auto'){if(!meas.auto&&!me){toast('Esperando GPS…');return;}meas.auto=!meas.auto;
-    if(meas.auto){toast('Caminá o recorré el borde: agrega un vértice cada 5 m. Mantené la app abierta.',3500);if(!follow){follow=true;updBtns();centerOn(me.lat,me.lon);}}measBar();}
+    if(meas.auto){toast(meas.kind==='line'?'Caminá el recorrido: agrega un punto cada 5 m. Mantené la app abierta.':'Caminá o recorré el borde: agrega un vértice cada 5 m. Mantené la app abierta.',3500);if(!follow){follow=true;updBtns();centerOn(me.lat,me.lon);}}measBar();}
   if(a==='undo'){meas.pts.pop();measBar();}
   if(a==='cancel'){const b=e.target;if(meas.pts.length>2&&!b.dataset.c){b.dataset.c=1;b.textContent='¿Descartar?';return;}meas=null;measBar();}
+  if(a==='save'&&meas.kind==='line'){if(meas.pts.length<2){toast('Hacen falta al menos 2 puntos');return;}
+    const d=lineLen(meas.pts);let n=1;const names=new Set(cur.lines.map(p=>p.name));while(names.has('Distancia '+n))n++;
+    sheet(`<h2>Guardar distancia</h2><div class="meta">${fmtDist(d)} · ${meas.pts.length} puntos</div>
+      <label>Nombre</label><input id="f_name" value="Distancia ${n}"><label>Observación</label><textarea id="f_note" placeholder="Ej: largo de la cabecera norte"></textarea>
+      <div class="row"><button class="btn" id="s_cancel">Seguir midiendo</button><button class="btn pri" id="s_ok">Guardar</button></div>`,sh=>{
+      sh.querySelector('#s_cancel').onclick=closeSheet;
+      sh.querySelector('#s_ok').onclick=()=>{cur.lines.push({id:uid(),name:sh.querySelector('#f_name').value.trim()||('Distancia '+n),note:sh.querySelector('#f_note').value.trim(),pts:meas.pts.slice(),m:Math.round(d*10)/10,t:Date.now()});
+        saveSoon();meas=null;closeSheet();measBar();toast('Distancia guardada: '+fmtDist(d));};});return;}
   if(a==='save'){if(meas.pts.length<3){toast('Hacen falta al menos 3 vértices');return;}
     const st=polyStats(meas.pts);let n=1;const names=new Set(cur.polys.map(p=>p.name));while(names.has('Área '+n))n++;
     sheet(`<h2>Guardar área</h2><div class="meta">${fmtHa(st.ha)} · perímetro ${fmtDist(st.per)} · ${st.n} vértices</div>
@@ -639,7 +673,18 @@ function polySheet(a){
 }
 $('#btnArea').onclick=()=>{if(!G){toast('Mapa sin georreferencia');return;}
   if(meas){toast('Ya estás midiendo: usá Guardar o Cancelar');return;}
-  meas={pts:[],auto:false};measBar();toast('Tocá el mapa para marcar vértices, o usá tu posición / caminar contorno',3500);};
+  meas={kind:'area',pts:[],auto:false};measBar();toast('Tocá el mapa para marcar vértices, o usá tu posición / caminar contorno',3500);};
+$('#btnDist').onclick=()=>{if(!G){toast('Mapa sin georreferencia');return;}
+  if(meas){toast('Ya estás midiendo: usá Guardar o Cancelar');return;}
+  meas={kind:'line',pts:[],auto:false};measBar();toast('Tocá el mapa para marcar puntos, o usá tu posición / caminar recorrido',3500);};
+function lineSheet(l){
+  const segs=[];for(let i=1;i<l.pts.length;i++)segs.push(fmtDist(haversine({lat:l.pts[i-1][0],lon:l.pts[i-1][1]},{lat:l.pts[i][0],lon:l.pts[i][1]})));
+  sheet(`<h2>${esc(l.name)}</h2><div class="meta"><b style="font-size:17px;color:var(--ink)">${fmtDist(l.m)}</b> · ${l.pts.length} puntos${segs.length>1&&segs.length<=12?'<br>Tramos: '+segs.join(' · '):''}<br>${new Date(l.t).toLocaleString('es-AR')}</div>
+    <label>Nombre</label><input id="f_name" value="${esc(l.name)}"><label>Observación</label><textarea id="f_note">${esc(l.note)}</textarea>
+    <div class="row"><button class="btn pri" id="s_ok">Guardar cambios</button></div><div class="row"><button class="btn dan" id="s_del">Borrar distancia</button></div>`,sh=>{
+    sh.querySelector('#s_ok').onclick=()=>{l.name=sh.querySelector('#f_name').value.trim()||l.name;l.note=sh.querySelector('#f_note').value.trim();saveSoon();closeSheet();draw();};
+    const del=sh.querySelector('#s_del');del.onclick=()=>{if(!del.dataset.c){del.dataset.c=1;del.textContent='¿Seguro? Tocá de nuevo';return;}cur.lines=cur.lines.filter(x=>x!==l);saveSoon();closeSheet();draw();};});
+}
 
 /* =================== exportar =================== */
 function buildExport(fmt){
@@ -649,10 +694,12 @@ function buildExport(fmt){
     const pm=pts.map(p=>`<Placemark><name>${esc(p.name)}</name><description>${esc([p.note,p.zone?'Zona '+p.zone:'',new Date(p.t).toLocaleString('es-AR')].filter(Boolean).join(' | '))}</description><Point><coordinates>${p.lon},${p.lat},0</coordinates></Point></Placemark>`).join('');
     const ln=tr.length>1?`<Placemark><name>Recorrido</name><Style><LineStyle><color>ffa21f7b</color><width>3</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${tr.map(t=>t[1]+','+t[0]+',0').join(' ')}</coordinates></LineString></Placemark>`:'';
     const pg=(cur.polys||[]).map(a=>`<Placemark><name>${esc(a.name)}</name><description>${esc([fmtHa(a.ha),'perímetro '+fmtDist(a.per),a.note].filter(Boolean).join(' | '))}</description><Style><LineStyle><color>ff6b7900</color><width>2</width></LineStyle><PolyStyle><color>4d6b7900</color></PolyStyle></Style><ExtendedData><Data name="ha"><value>${a.ha}</value></Data></ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>${a.pts.concat([a.pts[0]]).map(p=>p[1]+','+p[0]+',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('');
-    return {name:base+'.kml',type:'application/vnd.google-earth.kml+xml',text:`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(cur.name)}</name>${pg}${pm}${ln}</Document></kml>`};}
+    const dl=(cur.lines||[]).map(l=>`<Placemark><name>${esc(l.name)}</name><description>${esc([fmtDist(l.m),l.note].filter(Boolean).join(' | '))}</description><Style><LineStyle><color>ffbd7702</color><width>3</width></LineStyle></Style><ExtendedData><Data name="metros"><value>${l.m}</value></Data></ExtendedData><LineString><tessellate>1</tessellate><coordinates>${l.pts.map(p=>p[1]+','+p[0]+',0').join(' ')}</coordinates></LineString></Placemark>`).join('');
+    return {name:base+'.kml',type:'application/vnd.google-earth.kml+xml',text:`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(cur.name)}</name>${pg}${dl}${pm}${ln}</Document></kml>`};}
   if(fmt==='geojson'){
     const f=pts.map(p=>({type:'Feature',properties:{nombre:p.name,obs:p.note,zona:p.zone,precision_m:p.acc,fecha:new Date(p.t).toISOString()},geometry:{type:'Point',coordinates:[p.lon,p.lat]}}));
     for(const a of cur.polys||[])f.push({type:'Feature',properties:{nombre:a.name,obs:a.note,ha:a.ha,perimetro_m:a.per},geometry:{type:'Polygon',coordinates:[a.pts.concat([a.pts[0]]).map(p=>[p[1],p[0]])]}});
+    for(const l of cur.lines||[])f.push({type:'Feature',properties:{nombre:l.name,obs:l.note,metros:l.m},geometry:{type:'LineString',coordinates:l.pts.map(p=>[p[1],p[0]])}});
     if(tr.length>1)f.push({type:'Feature',properties:{nombre:'Recorrido'},geometry:{type:'LineString',coordinates:tr.map(t=>[t[1],t[0]])}});
     return {name:base+'.geojson',type:'application/geo+json',text:JSON.stringify({type:'FeatureCollection',features:f},null,1)};}
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
@@ -665,8 +712,8 @@ async function doExport(fmt,share){
 }
 function exportSheet(){
   const canShare=!!navigator.share;
-  sheet(`<h2>Exportar</h2><div class="meta">${cur.points.length} waypoints · ${(cur.polys||[]).length} áreas · recorrido de ${cur.track.length} posiciones</div>
-   ${['kml','geojson','csv'].map(f=>`<button class="menuitem" data-f="${f}"><div style="flex:1"><b>${f.toUpperCase()}</b><small>${{kml:'Waypoints, áreas y recorrido · Google Earth, QGIS',geojson:'Waypoints, áreas y recorrido · QGIS y otros SIG',csv:'Excel (solo waypoints)'}[f]}</small></div><span style="color:var(--acc);font-weight:600">${canShare?'Compartir':'Descargar'}</span></button>`).join('')}`,
+  sheet(`<h2>Exportar</h2><div class="meta">${cur.points.length} waypoints · ${(cur.polys||[]).length} áreas · ${(cur.lines||[]).length} distancias · recorrido de ${cur.track.length} posiciones</div>
+   ${['kml','geojson','csv'].map(f=>`<button class="menuitem" data-f="${f}"><div style="flex:1"><b>${f.toUpperCase()}</b><small>${{kml:'Waypoints, áreas, distancias y recorrido · Google Earth, QGIS',geojson:'Todo lo anterior · QGIS y otros SIG',csv:'Excel (solo waypoints)'}[f]}</small></div><span style="color:var(--acc);font-weight:600">${canShare?'Compartir':'Descargar'}</span></button>`).join('')}`,
    sh=>sh.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>doExport(b.dataset.f,canShare)));
 }
 
@@ -681,7 +728,10 @@ $('#btnPoints').onclick=()=>cur&&pointsList();
 $('#btnMenu').onclick=()=>{
   sheet(`<h2>${esc(cur.name)}</h2>
     <button class="menuitem" data-a="fit">Ver mapa completo</button>
-    <button class="menuitem" data-a="exp">Exportar waypoints, áreas y recorrido<small>KML, GeoJSON o CSV</small></button>
+    ${G?`<button class="menuitem" data-a="sat">${satOn?'Quitar fondo satelital':'Mostrar fondo satelital'}</button>
+    ${satOn&&!cur.blank?`<button class="menuitem" data-a="opa">Transparencia del mapa<small>Ahora ${Math.round(mapOpacity*100)}% de opacidad</small></button>`:''}
+    ${satOn?`<button class="menuitem" data-a="dl">Descargar satélite de lo que se ve<small>Para usarlo sin señal (necesita internet ahora)</small></button>`:''}`:''}
+    <button class="menuitem" data-a="exp">Exportar waypoints, áreas, distancias y recorrido<small>KML, GeoJSON o CSV</small></button>
     <button class="menuitem" data-a="wake">${wakeLock?'Permitir que la pantalla se apague':'Mantener pantalla encendida'}</button>
     <button class="menuitem" data-a="comp">${compassOn?'Desactivar brújula':'Activar brújula'}<small>Muestra hacia dónde mira el teléfono (sin moverte)</small></button>
     <button class="menuitem" data-a="clr">Borrar recorrido grabado<small>${cur.track.length} posiciones</small></button>
@@ -690,6 +740,9 @@ $('#btnMenu').onclick=()=>{
     sh.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
       if(a==='fit'){closeSheet();follow=false;updBtns();fitView();}
       if(a==='exp')exportSheet();
+      if(a==='sat'){closeSheet();satOn=!satOn;prefSave();satSetup();toast(satOn?'Fondo satelital activado':'Fondo satelital desactivado');}
+      if(a==='opa')opacitySheet();
+      if(a==='dl'){closeSheet();downloadTiles(viewBounds(),'lo que se ve');}
       if(a==='wake'){closeSheet();toggleWake();}
       if(a==='comp'){closeSheet();toggleCompass();}
       if(a==='clr'){if(!b.dataset.c){b.dataset.c=1;b.firstChild.textContent='¿Seguro? Tocá de nuevo para borrar ';return;}cur.track=[];saveSoon();closeSheet();draw();toast('Recorrido borrado');}
@@ -707,11 +760,96 @@ function legendSheet(){
     sh.querySelector('#s_re').onclick=()=>{cur.legend=detectColors();saveSoon();legendSheet();};});
 }
 
+/* =================== fondo satelital (Esri World Imagery) =================== */
+const TILE_URL=(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+const MAXZ=18;
+let satOn=true, mapOpacity=.75;
+try{const pf=JSON.parse(localStorage.getItem('geocampo_prefs')||'{}');if(pf.satOn!=null)satOn=pf.satOn;if(pf.mapOpacity!=null)mapOpacity=pf.mapOpacity;}catch(e){}
+function prefSave(){try{localStorage.setItem('geocampo_prefs',JSON.stringify({satOn,mapOpacity}));}catch(e){}}
+const satCv=$('#sat'), sctx=satCv.getContext('2d');
+const tileMem=new Map(), tileBusy=new Set(), tileFail=new Map();
+const lon2x=(lon,z)=>(lon+180)/360*2**z;
+const lat2y=(lat,z)=>{const r=lat*D2R;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z;};
+const x2lon=(x,z)=>x/2**z*360-180;
+const y2lat=(y,z)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*R2D;
+function sizeSat(){const dpr=window.devicePixelRatio||1,W=view.clientWidth,H=view.clientHeight;satCv.width=Math.round(W*dpr);satCv.height=Math.round(H*dpr);sctx.setTransform(dpr,0,0,dpr,0,0);}
+function satSetup(){
+  const on=satOn&&!!G;
+  satCv.classList.toggle('hidden',!on); $('#attr').classList.toggle('hidden',!on);
+  view.style.background = on ? '#2b2f2a' : (cur&&cur.blank ? '#f3f1ea' : '#fff');
+  stage.style.opacity = on&&!cur.blank ? mapOpacity : 1;
+  if(on){sizeSat();drawSatSoon();
+    if(!cur.satDone&&navigator.onLine!==false){
+      const b=cur.blank?boundsAround(cur.center,1200):{minLat:G.box.minLat-.002,maxLat:G.box.maxLat+.002,minLon:G.box.minLon-.0025,maxLon:G.box.maxLon+.0025};
+      downloadTiles(b,null).then(ok=>{if(ok&&cur){cur.satDone=true;saveMap(cur);}});}}
+}
+function boundsAround(c,m){const {M,N}=ellip(c.lat);const dLa=m/M*R2D,dLo=m/(N*Math.cos(c.lat*D2R))*R2D;return {minLat:c.lat-dLa,maxLat:c.lat+dLa,minLon:c.lon-dLo,maxLon:c.lon+dLo};}
+function viewBounds(){const W=view.clientWidth,H=view.clientHeight;const g=[[0,0],[W,0],[0,H],[W,H]].map(([x,y])=>pxToGeo(...fromScr(x,y)));
+  return {minLat:Math.min(...g.map(p=>p.lat)),maxLat:Math.max(...g.map(p=>p.lat)),minLon:Math.min(...g.map(p=>p.lon)),maxLon:Math.max(...g.map(p=>p.lon))};}
+function tileRange(b,z){return {x0:Math.floor(lon2x(b.minLon,z)),x1:Math.floor(lon2x(b.maxLon,z)),y0:Math.floor(lat2y(b.maxLat,z)),y1:Math.floor(lat2y(b.minLat,z))};}
+async function tileBitmap(z,x,y,netOK){
+  const url=TILE_URL(z,x,y);
+  try{const c=await caches.open('tiles');let r=await c.match(url);
+    if(!r&&netOK){r=await fetch(url,{mode:'cors'});if(!r.ok)return null;await c.put(url,r.clone());}
+    if(!r)return null; return await createImageBitmap(await r.blob());}catch(e){return null;}
+}
+function needTile(z,x,y){const k=z+'/'+x+'/'+y;if(tileMem.has(k)||tileBusy.has(k))return;
+  const f=tileFail.get(k);if(f&&Date.now()-f<30000)return;
+  tileBusy.add(k);tileBitmap(z,x,y,true).then(bm=>{tileBusy.delete(k);
+    if(bm){tileMem.set(k,bm);if(tileMem.size>500){const o=tileMem.keys().next().value;try{tileMem.get(o).close();}catch(e){}tileMem.delete(o);}drawSatSoon();}
+    else tileFail.set(k,Date.now());});}
+let satPending=false;function drawSatSoon(){if(!satPending){satPending=true;requestAnimationFrame(()=>{satPending=false;drawSat();});}}
+function drawSat(){
+  if(!satOn||!G||!cur||satCv.classList.contains('hidden'))return;
+  const W=view.clientWidth,H=view.clientHeight;sctx.clearRect(0,0,W,H);
+  const b=viewBounds(), lat=(b.minLat+b.maxLat)/2, dpr=window.devicePixelRatio||1;
+  const mpp=1/(pxPerM*s); let z=Math.round(Math.log2(156543.03*Math.cos(lat*D2R)/(mpp/Math.min(dpr,2))));
+  z=Math.max(3,Math.min(MAXZ,z));
+  let R=tileRange(b,z);while((R.x1-R.x0+1)*(R.y1-R.y0+1)>80&&z>3){z--;R=tileRange(b,z);}
+  sctx.imageSmoothingQuality='high';
+  for(let x=R.x0;x<=R.x1;x++)for(let y=R.y0;y<=R.y1;y++){
+    const a=toScr(...geoToPx(y2lat(y,z),x2lon(x,z))), c=toScr(...geoToPx(y2lat(y+1,z),x2lon(x+1,z)));
+    const dx=a[0],dy=a[1],dw=c[0]-a[0]+.6,dh=c[1]-a[1]+.6;
+    const bm=tileMem.get(z+'/'+x+'/'+y);
+    if(bm){sctx.drawImage(bm,dx,dy,dw,dh);continue;}
+    needTile(z,x,y);
+    for(let k=1;k<=6&&z-k>=0;k++){const pb=tileMem.get((z-k)+'/'+(x>>k)+'/'+(y>>k));
+      if(pb){const sz=256/2**k;sctx.drawImage(pb,(x-((x>>k)<<k))*sz,(y-((y>>k)<<k))*sz,sz,sz,dx,dy,dw,dh);break;}}
+  }
+}
+let dlRunning=false;
+async function downloadTiles(b,label){
+  if(dlRunning){if(label)toast('Ya hay una descarga en curso');return false;}
+  const list=[];let zmax=MAXZ;
+  const count=zm=>{let n=0;for(let z=10;z<=zm;z++){const R=tileRange(b,z);n+=(R.x1-R.x0+1)*(R.y1-R.y0+1);}return n;};
+  while(count(zmax)>2500&&zmax>12)zmax--;
+  for(let z=10;z<=zmax;z++){const R=tileRange(b,z);for(let x=R.x0;x<=R.x1;x++)for(let y=R.y0;y<=R.y1;y++)list.push([z,x,y]);}
+  dlRunning=true;let done=0,fail=0;const c=await caches.open('tiles').catch(()=>null);if(!c){dlRunning=false;return false;}
+  const show=()=>{if(label||list.length>40)toast(`Guardando satélite para usar sin señal… ${Math.round(done/list.length*100)}%`,60000);};
+  show();let i=0;
+  const worker=async()=>{while(i<list.length){const [z,x,y]=list[i++];const url=TILE_URL(z,x,y);
+    try{if(!(await c.match(url))){const r=await fetch(url,{mode:'cors'});if(r.ok)await c.put(url,r);else fail++;}}catch(e){fail++;}
+    done++;if(done%10===0)show();}};
+  await Promise.all([1,2,3,4,5,6].map(worker));
+  dlRunning=false;
+  if(fail>list.length*.3){toast('No se pudo descargar el satélite (¿sin internet?). Se reintenta al abrir el mapa con señal.',4500);return false;}
+  if(label||list.length>40)toast(`Satélite guardado (${list.length} imágenes, hasta zoom ${zmax})`,3000);
+  drawSatSoon();return true;
+}
+function opacitySheet(){
+  sheet(`<h2>Transparencia del mapa</h2><div class="meta">Cuánto se ve el mapa de Xarvio sobre la foto satelital.</div>
+    <input type="range" id="f_op" min="15" max="100" step="5" value="${Math.round(mapOpacity*100)}" style="width:100%;margin-top:18px">
+    <div class="meta" id="f_opv" style="text-align:center">${Math.round(mapOpacity*100)}%</div>
+    <div class="row"><button class="btn pri" id="s_ok">Listo</button></div>`,sh=>{
+    const r=sh.querySelector('#f_op');r.oninput=()=>{mapOpacity=r.value/100;stage.style.opacity=mapOpacity;sh.querySelector('#f_opv').textContent=r.value+'%';};
+    sh.querySelector('#s_ok').onclick=()=>{prefSave();closeSheet();};});
+}
+
 /* =================== hoja inferior genérica =================== */
 function sheet(html,bind){const sh=$('#sheet');sh.innerHTML=html;sh.classList.remove('hidden');$('#scrim').classList.remove('hidden');bind&&bind(sh);}
 function closeSheet(){$('#sheet').classList.add('hidden');$('#scrim').classList.add('hidden');}
 $('#scrim').onclick=closeSheet;
-window.addEventListener('resize',()=>{if(cur&&!$('#mapv').classList.contains('hidden'))draw();});
+window.addEventListener('resize',()=>{if(cur&&!$('#mapv').classList.contains('hidden')){sizeSat();draw();drawSatSoon();}});
 
 /* =================== arranque =================== */
 (async()=>{

@@ -26,6 +26,8 @@ USO
  - Mantener apretado el mapa: crea un punto en ese lugar (ej. sitio de muestreo) y permite navegar hasta él (distancia y rumbo).
  - ⋮ > Leyenda: escribir la dosis/valor de cada color; el panel muestra "Zona 73" al pararte encima.
  - ⬠ Medir área: tocar el mapa para marcar vértices, "+ Mi posición" para cargar el vértice donde estás parado, o "Caminar contorno" (agrega un vértice cada 5 m con el GPS). Muestra ha y perímetro; se guarda con nombre y observación.
+ - 📏 Medir distancia: igual que áreas (tocar puntos, "+ Mi posición" o "Caminar recorrido"); muestra total y último tramo.
+ - Fondo satelital (Esri World Imagery): se descarga solo al abrir un mapa con internet y queda guardado para usar sin señal. ⋮ > Transparencia del mapa / Descargar satélite de lo que se ve / Quitar fondo satelital.
  - ⋮ > Exportar: waypoints, áreas (polígonos con ha) y recorrido en KML o GeoJSON; waypoints en CSV.
  - ⋮ > Mantener pantalla encendida / Brújula.
 
